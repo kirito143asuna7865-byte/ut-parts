@@ -1,0 +1,164 @@
+name: Make Hindi parts on GitHub
+
+# Free: public repositories get free and unlimited runner time on the
+# standard 4-core, 16 GB runners. One part = one job, at most 6 hours.
+
+on:
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: "Parts to make. Examples: 3-15 or 3,5,7"
+        required: true
+        default: "3-15"
+      langs:
+        description: "Voice tracks, in this order"
+        required: false
+        default: "en,te,hi"
+
+permissions:
+  contents: write
+
+env:
+  TAG: ut-assets
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.parts.outputs.list }}
+    steps:
+      - id: parts
+        shell: bash
+        run: |
+          set -euo pipefail
+          RAW="${{ inputs.parts }}"
+          LIST=$(python3 - "$RAW" <<'PY'
+          import json, re, sys
+          raw = sys.argv[1].strip()
+          out = []
+          for piece in re.split(r"[,\s]+", raw):
+              if not piece:
+                  continue
+              if "-" in piece:
+                  a, b = piece.split("-", 1)
+                  out += list(range(int(a), int(b) + 1))
+              elif piece.isdigit():
+                  out.append(int(piece))
+          print(json.dumps(sorted(set(n for n in out if 1 <= n <= 40))))
+          PY
+          )
+          echo "list=$LIST" >> "$GITHUB_OUTPUT"
+          echo "parts: $LIST"
+      - name: Make the release if it is not there
+        shell: bash
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "Inputs and finished parts" \
+              --notes "The cut clips, the end clips and the finished parts."
+
+  part:
+    needs: prepare
+    if: needs.prepare.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        part: ${{ fromJSON(needs.prepare.outputs.list) }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      LANG_LIST: ${{ inputs.langs }}
+      N: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        shell: bash
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install faster-whisper transformers sentencepiece accelerate piper-tts
+          python -c "import torch, faster_whisper, transformers, piper; print('packages ok', torch.__version__)"
+
+      - name: Get this part's clip and the small files
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf -v NN "%02d" "$N"
+          mkdir -p assets _long/gha_cut _long/gha_ends models/piper out
+          gh release download "$TAG" --pattern "clip-$NN.mp4" --dir assets
+          gh release download "$TAG" --pattern "ends.zip" --dir assets
+          gh release download "$TAG" --pattern "piper-voices.zip" --dir assets
+          unzip -q assets/ends.zip -d _long/gha_ends
+          unzip -q assets/piper-voices.zip -d models/piper
+          mv "assets/clip-$NN.mp4" "_long/gha_cut/part$NN.mp4"
+          ls -l _long/gha_cut models/piper _long/gha_ends
+          df -h /
+
+      - name: Make the part
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf -v NN "%02d" "$N"
+          export UT_ONLY_PARTS="$N"
+          export UT_PARTS=15
+          export UT_SRC="$PWD/_long/gha_cut/part$NN.mp4"
+          export UT_CUT="gha_cut"
+          export UT_WORK="gha_work"
+          export UT_OUT="$PWD/out"
+          export UT_JOBS=3
+          export UT_THREADS=1
+          export UT_RAM_FLOOR_MB=1200
+          export UT_VENC=libx264
+          export UT_STYLE=flirty
+          export UT_WHISPER=small
+          export UT_PIPER_VOICE=priyamvada
+          export UT_PIPER_DIR="$PWD/models/piper"
+          export UT_END_PACK="$PWD/_long/gha_ends/pack"
+          export UT_END_FIRST="$PWD/_long/gha_ends/000000.mp4"
+          export UT_END_USED="$PWD/_long/gha_ends/ends.json"
+          export UT_END_OLD_USED="$PWD/_long/gha_ends/ends_old.json"
+          export UT_WM1="$PWD/_long/gha_ends/wm1.jpeg"
+          export UT_WM2="$PWD/_long/gha_ends/wm2.png"
+          python _long/run_gha_part.py
+          echo "--- log ---"
+          cat out/run.log
+
+      - name: Check the part
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf -v NN "%02d" "$N"
+          F="out/Part $NN.mp4"
+          ls -l "$F" "out/Part $NN.srt"
+          ffprobe -v error -show_entries format=duration \
+            -show_entries stream=codec_type,codec_name:stream_tags=language \
+            -of default=nw=1 "$F"
+          SIZE=$(stat -c %s "$F")
+          test "$SIZE" -gt 50000000
+          TRACKS=$(ffprobe -v error -select_streams a -show_entries stream=index \
+            -of csv=p=0 "$F" | wc -l)
+          echo "audio tracks: $TRACKS"
+          test "$TRACKS" -eq 3
+
+      - name: Save the part to the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf -v NN "%02d" "$N"
+          gh release upload "$TAG" "out/Part $NN.mp4" "out/Part $NN.srt" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'

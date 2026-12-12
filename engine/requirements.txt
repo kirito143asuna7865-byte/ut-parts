@@ -1,0 +1,17 @@
+# Core offline AI stack for the Universal Offline Video Translator
+faster-whisper>=1.1.0
+numpy>=1.26
+torch>=2.2
+transformers>=4.40
+sentencepiece>=0.2
+accelerate>=0.30
+
+# High-quality voice backends (optional, large). The app falls back to Windows
+# voices when these are not installed.
+# TTS>=0.22           # XTTS-v2 (Coqui TTS)
+# f5-tts>=0.6         # F5-TTS
+
+# Windows OneCore (WinRT) speech synthesis — used for any language whose
+# OneCore voice pack is installed (e.g. Hindi). Replaces the SAPI5 path.
+winrt-runtime>=3.0
+winrt-Windows.Media.SpeechSynthesis>=3.0
