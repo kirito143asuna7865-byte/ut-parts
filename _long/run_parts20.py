@@ -424,11 +424,13 @@ def mux(i: int, cut_path: str, audios, srts=None) -> str:
     burn_path = srt_paths.get(burn_lang) or ""
     if burn_lang and burn_path and os.path.isfile(burn_path):
         font = os.environ.get("UT_SUB_FONT") or "Noto Sans Devanagari"
-        style = ("FontName=%s,FontSize=19,PrimaryColour=&H00FFFFFF,"
-                 "BorderStyle=4,BackColour=&HE6000000,Outline=0,Shadow=0,"
-                 "MarginV=26" % font)
-        burn = ",subtitles=filename='%s':force_style='%s'" % (
-            _esc(burn_path), style)
+        style = ("FontName=%s,FontSize=21,PrimaryColour=&H00FFFFFF,"
+                 "BorderStyle=1,OutlineColour=&H00000000,Outline=2,Shadow=0,"
+                 "MarginV=34,WrapStyle=0" % font)
+        # A solid bar hides the old words in the source picture.
+        burn = (",drawbox=x=0:y=ih-168:w=iw:h=168:color=black@0.9:t=fill"
+                + ",subtitles=filename='%s':force_style='%s'"
+                % (_esc(burn_path), style))
         log("%s: subtitles burned in: %s (font %s)"
             % (part_name(i), os.path.basename(burn_path), font))
     if sub_files:
