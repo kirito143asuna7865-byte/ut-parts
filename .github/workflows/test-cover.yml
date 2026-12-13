@@ -96,7 +96,7 @@ jobs:
           export UT_WM2="$PWD/_long/gha_ends/wm2.png"
           export UT_SOFT_SUBS=en,te,hi
           export UT_HIDE_OLD_SUBS=1
-          export UT_WM2_BOX="360,100,1315,10"
+          export UT_WM2_BOX="429,94,1320,15"
           python _long/run_gha_part.py
           echo "--- log ---"
           cat out/run.log
