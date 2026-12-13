@@ -102,10 +102,16 @@ jobs:
           mkdir -p assets _long/gha_cut _long/gha_ends models/piper out
           gh release download "$TAG" --pattern "clip-$NN.mp4" --dir assets
           gh release download "$TAG" --pattern "ends.zip" --dir assets
-          gh release download "$TAG" --pattern "piper-voices.zip" --dir assets
           unzip -q assets/ends.zip -d _long/gha_ends
-          unzip -q assets/piper-voices.zip -d models/piper
           mv "assets/clip-$NN.mp4" "_long/gha_cut/part$NN.mp4"
+          HF=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for V in en/en_US/lessac/medium/en_US-lessac-medium \
+                   te/te_IN/venkatesh/medium/te_IN-venkatesh-medium \
+                   hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium; do
+            F=$(basename "$V")
+            curl -fsSL -o "models/piper/$F.onnx" "$HF/$V.onnx"
+            curl -fsSL -o "models/piper/$F.onnx.json" "$HF/$V.onnx.json"
+          done
           ls -l _long/gha_cut models/piper _long/gha_ends
           df -h /
 
@@ -134,6 +140,13 @@ jobs:
           export UT_END_OLD_USED="$PWD/_long/gha_ends/ends_old.json"
           export UT_WM1="$PWD/_long/gha_ends/wm1.jpeg"
           export UT_WM2="$PWD/_long/gha_ends/wm2.png"
+          export UT_WM2_BOX="429,94,1320,15"
+          export UT_SOFT_SUBS=en,te,hi
+          export UT_HIDE_OLD_SUBS=1
+          export UT_PYTHON="$(which python)"
+          export UT_FFMPEG="ffmpeg"
+          export UT_FFPROBE="ffprobe"
+          which ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg
           python _long/run_gha_part.py
           echo "--- log ---"
           cat out/run.log
@@ -154,6 +167,10 @@ jobs:
             -of csv=p=0 "$F" | wc -l)
           echo "audio tracks: $TRACKS"
           test "$TRACKS" -eq 3
+          SUBS=$(ffprobe -v error -select_streams s -show_entries stream=index \
+            -of csv=p=0 "$F" | wc -l)
+          echo "subtitle tracks: $SUBS"
+          test "$SUBS" -eq 3
 
       - name: Save the part to the release
         shell: bash
