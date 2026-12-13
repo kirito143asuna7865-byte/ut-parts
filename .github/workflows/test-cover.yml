@@ -94,11 +94,9 @@ jobs:
           export UT_END_OLD_USED="$PWD/_long/gha_ends/ends_old.json"
           export UT_WM1="$PWD/_long/gha_ends/wm1.jpeg"
           export UT_WM2="$PWD/_long/gha_ends/wm2.png"
-          export UT_BURN_SUBS=hi
-          export UT_SOFT_SUBS=en,te
-          export UT_SUB_FONT="Noto Sans Devanagari"
-          sudo apt-get install -y -qq fonts-noto >/dev/null 2>&1 || true
-          fc-list | grep -ci devanagari || true
+          export UT_SOFT_SUBS=en,te,hi
+          export UT_HIDE_OLD_SUBS=1
+          export UT_WM2_BOX="360,100,1315,10"
           python _long/run_gha_part.py
           echo "--- log ---"
           cat out/run.log
@@ -121,7 +119,11 @@ jobs:
           SUBS=$(ffprobe -v error -select_streams s -show_entries stream=index \
             -of csv=p=0 "out/Part 01.mp4" | wc -l)
           echo "subtitle tracks: $SUBS"
-          test "$SUBS" -ge 2
+          test "$SUBS" -eq 3
+          for S in 0 1 2; do
+            echo "subtitle $S lines: $(ffmpeg -v error -i "out/Part 01.mp4" \
+              -map 0:s:$S -f srt - | grep -c -- '-->')"
+          done
           mkdir -p frames
           for T in 20 32 45; do
             ffmpeg -nostdin -y -hide_banner -loglevel error -ss $T \

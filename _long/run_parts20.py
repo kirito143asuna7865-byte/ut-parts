@@ -411,28 +411,13 @@ def mux(i: int, cut_path: str, audios, srts=None) -> str:
     # Subtitles. The burned one sits in a dark bar under the words, so the old
     # words in the source picture are hidden. Soft tracks let a viewer switch.
     srt_paths = dict(srts or {})
-    burn_lang = (os.environ.get("UT_BURN_SUBS") or "").strip()
     soft = [c.strip() for c in (os.environ.get("UT_SOFT_SUBS") or "").split(",")
             if c.strip()]
     sub_files = [(c, srt_paths[c]) for c in soft
                  if srt_paths.get(c) and os.path.isfile(srt_paths[c])]
-
-    def _esc(path):
-        return path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-
-    burn = ""
-    burn_path = srt_paths.get(burn_lang) or ""
-    if burn_lang and burn_path and os.path.isfile(burn_path):
-        font = os.environ.get("UT_SUB_FONT") or "Noto Sans Devanagari"
-        style = ("FontName=%s,FontSize=21,PrimaryColour=&H00FFFFFF,"
-                 "BorderStyle=1,OutlineColour=&H00000000,Outline=2,Shadow=0,"
-                 "MarginV=34,WrapStyle=0" % font)
-        # A solid bar hides the old words in the source picture.
-        burn = (",drawbox=x=0:y=ih-170:w=iw:h=170:color=black:t=fill"
-                + ",subtitles=filename='%s':force_style='%s'"
-                % (_esc(burn_path), style))
-        log("%s: subtitles burned in: %s (font %s)"
-            % (part_name(i), os.path.basename(burn_path), font))
+    bar = ""
+    if os.environ.get("UT_HIDE_OLD_SUBS"):
+        bar = ",drawbox=x=0:y=ih-170:w=iw:h=170:color=black:t=fill"
     if sub_files:
         log("%s: soft subtitles: %s"
             % (part_name(i), ", ".join(c for c, _p in sub_files)))
@@ -444,7 +429,7 @@ def mux(i: int, cut_path: str, audios, srts=None) -> str:
     parts = [
         "[%d:v]scale=%d:%d[w1]" % (w1_in, wm1_w, wm1_h),
         "[%d:v]scale=%d:%d[w2]" % (w2_in, wm2_w, wm2_h),
-        "[0:v]" + base + burn + "[braw]",
+        "[0:v]" + base + bar + "[braw]",
         "[braw][w1]overlay=%d:%d[v1]" % (wm1_x, wm1_y),
         "[v1][w2]overlay=%d:%d,fps=30,format=yuv420p[b0]" % (wm2_x, wm2_y),
         "[%d:v]%s,fps=30,format=yuv420p[e1]" % (e1_in, base),
@@ -496,11 +481,16 @@ def mux(i: int, cut_path: str, audios, srts=None) -> str:
         cmd += ["-disposition:a:%d" % j, "default" if j == hi_index else "0"]
     if sub_files:
         cmd += ["-c:s", "mov_text"]
+        hi_sub = 0
+        for j, (code, _path) in enumerate(sub_files):
+            if code == "hi":
+                hi_sub = j
         for j, (code, _path) in enumerate(sub_files):
             tag = LANG_TAG.get(code)
             if tag:
                 cmd += ["-metadata:s:s:%d" % j, "language=" + tag]
-            cmd += ["-disposition:s:%d" % j, "default" if j == 0 else "0"]
+            cmd += ["-disposition:s:%d" % j,
+                    "default" if j == hi_sub else "0"]
     cmd += ["-movflags", "+faststart+use_metadata_tags",
             target]
     code = run(cmd)
