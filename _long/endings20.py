@@ -99,7 +99,18 @@ def pick_clip(part: int) -> str:
             taken_names |= {os.path.basename(os.path.join(PACK_DIR, v)) for v in used.values()}
             left = [p for p in pool() if os.path.basename(p) not in taken_names]
             if not left:
-                raise RuntimeError("all pack end clips are used")
+                # The pack is smaller than the number of parts. Reuse the clip
+                # that is used least often, so no part is left without an end.
+                counts = {}
+                for v in used.values():
+                    b = os.path.basename(os.path.join(PACK_DIR, v))
+                    counts[b] = counts.get(b, 0) + 1
+                for p in pool():
+                    b = os.path.basename(p)
+                    counts.setdefault(b, 0)
+                least = min(counts.values())
+                left = [p for p in pool()
+                        if counts.get(os.path.basename(p), 0) == least]
             choice = os.path.basename(random.choice(left))
             used[key] = choice
             _save_used(used)
