@@ -100,7 +100,15 @@ jobs:
           set -euo pipefail
           printf -v NN "%02d" "$N"
           mkdir -p assets _long/gha_cut _long/gha_ends models/piper out
-          gh release download "$TAG" --pattern "clip-$NN.mp4" --dir assets
+          # The clips are still being sent up. Wait up to 70 minutes for ours.
+          for TRY in $(seq 1 70); do
+            if gh release download "$TAG" --pattern "clip-$NN.mp4" --dir assets; then
+              break
+            fi
+            echo "clip-$NN.mp4 is not there yet, try $TRY"
+            sleep 60
+          done
+          test -f "assets/clip-$NN.mp4"
           gh release download "$TAG" --pattern "ends.zip" --dir assets
           unzip -q assets/ends.zip -d _long/gha_ends
           mv "assets/clip-$NN.mp4" "_long/gha_cut/part$NN.mp4"
