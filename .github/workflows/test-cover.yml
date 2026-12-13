@@ -94,8 +94,11 @@ jobs:
           export UT_END_OLD_USED="$PWD/_long/gha_ends/ends_old.json"
           export UT_WM1="$PWD/_long/gha_ends/wm1.jpeg"
           export UT_WM2="$PWD/_long/gha_ends/wm2.png"
-          export UT_WM1_BOX="351,93,1320,15"
-          export UT_WM2_BOX="1000,340,290,360"
+          export UT_BURN_SUBS=hi
+          export UT_SOFT_SUBS=en,te
+          export UT_SUB_FONT="Noto Sans Devanagari"
+          sudo apt-get install -y -qq fonts-noto >/dev/null 2>&1 || true
+          fc-list | grep -ci devanagari || true
           python _long/run_gha_part.py
           echo "--- log ---"
           cat out/run.log
@@ -115,9 +118,15 @@ jobs:
             -of csv=p=0 "out/Part 01.mp4" | wc -l)
           echo "audio tracks: $TRACKS"
           test "$TRACKS" -eq 3
+          SUBS=$(ffprobe -v error -select_streams s -show_entries stream=index \
+            -of csv=p=0 "out/Part 01.mp4" | wc -l)
+          echo "subtitle tracks: $SUBS"
+          test "$SUBS" -ge 2
           mkdir -p frames
-          ffmpeg -nostdin -y -hide_banner -loglevel error -ss 25 \
-            -i "out/Part 01.mp4" -frames:v 1 frames/cover_check.jpg
+          for T in 20 32 45; do
+            ffmpeg -nostdin -y -hide_banner -loglevel error -ss $T \
+              -i "out/Part 01.mp4" -frames:v 1 "frames/check_$T.jpg"
+          done
           ls -lh frames/
 
       - name: Save the test part to the release
@@ -127,5 +136,5 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$TAG" "out/Part 01.mp4" "out/Part 01.srt" \
-            frames/cover_check.jpg --clobber
+            frames/check_20.jpg frames/check_32.jpg frames/check_45.jpg --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'

@@ -360,11 +360,13 @@ def translate_job(state: PartState, lang: str, lang_name: str) -> str:
     return "last" if last else lang
 
 
-def mux(i: int, cut_path: str, audios) -> str:
+def mux(i: int, cut_path: str, audios, srts=None) -> str:
     """Picture + one voice track per language + watermarks + end clips.
 
     audios is a list of (language code, wav path). A single wav path is also
-    accepted, for old callers.
+    accepted, for old callers. srts is a dict of language code -> .srt path.
+    UT_BURN_SUBS=hi burns that language onto the picture. UT_SOFT_SUBS=en,te
+    adds soft subtitle tracks, one per language.
     """
     target = os.path.join(OUT_DIR, part_name(i) + ".mp4")
     try:
@@ -405,6 +407,34 @@ def mux(i: int, cut_path: str, audios) -> str:
            wm2_w, wm2_h, wm2_x, wm2_y))
     base = ("scale=%d:%d:force_original_aspect_ratio=decrease," % (OUT_W, OUT_H)
             + "pad=%d:%d:(ow-ih)/2:(oh-ih)/2:black,setsar=1" % (OUT_W, OUT_H))
+
+    # Subtitles. The burned one sits in a dark bar under the words, so the old
+    # words in the source picture are hidden. Soft tracks let a viewer switch.
+    srt_paths = dict(srts or {})
+    burn_lang = (os.environ.get("UT_BURN_SUBS") or "").strip()
+    soft = [c.strip() for c in (os.environ.get("UT_SOFT_SUBS") or "").split(",")
+            if c.strip()]
+    sub_files = [(c, srt_paths[c]) for c in soft
+                 if srt_paths.get(c) and os.path.isfile(srt_paths[c])]
+
+    def _esc(path):
+        return path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+
+    burn = ""
+    burn_path = srt_paths.get(burn_lang) or ""
+    if burn_lang and burn_path and os.path.isfile(burn_path):
+        font = os.environ.get("UT_SUB_FONT") or "Noto Sans Devanagari"
+        style = ("FontName=%s,FontSize=19,PrimaryColour=&H00FFFFFF,"
+                 "BorderStyle=4,BackColour=&HE6000000,Outline=0,Shadow=0,"
+                 "MarginV=26" % font)
+        burn = ",subtitles=filename='%s':force_style='%s'" % (
+            _esc(burn_path), style)
+        log("%s: subtitles burned in: %s (font %s)"
+            % (part_name(i), os.path.basename(burn_path), font))
+    if sub_files:
+        log("%s: soft subtitles: %s"
+            % (part_name(i), ", ".join(c for c, _p in sub_files)))
+
     n = len(tracks)
     w1_in, w2_in = n + 1, n + 2
     e1_in, e2_in = n + 3, n + 4
@@ -412,7 +442,7 @@ def mux(i: int, cut_path: str, audios) -> str:
     parts = [
         "[%d:v]scale=%d:%d[w1]" % (w1_in, wm1_w, wm1_h),
         "[%d:v]scale=%d:%d[w2]" % (w2_in, wm2_w, wm2_h),
-        "[0:v]" + base + "[braw]",
+        "[0:v]" + base + burn + "[braw]",
         "[braw][w1]overlay=%d:%d[v1]" % (wm1_x, wm1_y),
         "[v1][w2]overlay=%d:%d,fps=30,format=yuv420p[b0]" % (wm2_x, wm2_y),
         "[%d:v]%s,fps=30,format=yuv420p[e1]" % (e1_in, base),
@@ -434,11 +464,16 @@ def mux(i: int, cut_path: str, audios) -> str:
     for _code, path in tracks:
         cmd += ["-i", path if path else cut_path]
     cmd += [            "-i", WM1, "-i", WM2,
-            "-i", endings20.FIRST_CLIP, "-i", second_path,
-            "-filter_complex", filters,
+            "-i", endings20.FIRST_CLIP, "-i", second_path]
+    sub_base = n + 5    # inputs used: video 0, voices 1..n, then 4 more
+    for _code, path in sub_files:
+        cmd += ["-i", path]
+    cmd += ["-filter_complex", filters,
             "-map", "[v]"]
     for j in range(n):
         cmd += ["-map", "[trk%d]" % (j + 1)]
+    for j in range(len(sub_files)):
+        cmd += ["-map", "%d:s:0" % (sub_base + j)]
     if VENC == "h264_qsv":
         venc_opts = ["-preset", "medium", "-global_quality", "22"]
     elif VENC == "h264_nvenc":
@@ -457,6 +492,13 @@ def mux(i: int, cut_path: str, audios) -> str:
             hi_index = j
     for j in range(n):
         cmd += ["-disposition:a:%d" % j, "default" if j == hi_index else "0"]
+    if sub_files:
+        cmd += ["-c:s", "mov_text"]
+        for j, (code, _path) in enumerate(sub_files):
+            tag = LANG_TAG.get(code)
+            if tag:
+                cmd += ["-metadata:s:s:%d" % j, "language=" + tag]
+            cmd += ["-disposition:s:%d" % j, "default" if j == 0 else "0"]
     cmd += ["-movflags", "+faststart+use_metadata_tags",
             target]
     code = run(cmd)
@@ -476,11 +518,12 @@ def finish_part(state: PartState, mux_pool: ThreadPoolExecutor) -> None:
         state.muxed = True
         audios = [(code, state.audios.get(code, "")) for code, _ in LANGS]
         hi_srt = state.srts.get("hi", "")
+        srts = dict(state.srts)
 
     def _do_mux():
         status("%s: joining" % name)
         log("%s: all voices done, joining" % name)
-        made = mux(i, state.cut_path, audios)
+        made = mux(i, state.cut_path, audios, srts)
         if made:
             elapsed = time.time() - state.started
             with _STATE_LOCK:
