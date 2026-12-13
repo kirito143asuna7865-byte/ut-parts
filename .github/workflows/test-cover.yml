@@ -60,7 +60,7 @@ jobs:
           curl -fsSL -o models/piper/hi_IN-priyamvada-medium.onnx      "$HF/hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx"
           curl -fsSL -o models/piper/hi_IN-priyamvada-medium.onnx.json "$HF/hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx.json"
           ls -lh _long/gha_cut models/piper _long/gha_ends
-          ffprobe -v error -show_entries format=duration -of default=nw=1 _long/gha_cut/part01.mp4
+          ffmpeg -hide_banner -i _long/gha_cut/part01.mp4 2>&1 | grep -E "Duration|Stream" || true
           df -h /
 
       - name: Make the test part
