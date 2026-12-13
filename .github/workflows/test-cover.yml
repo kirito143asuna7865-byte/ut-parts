@@ -81,6 +81,7 @@ jobs:
           export UT_WHISPER=small
           export UT_PIPER_VOICE=priyamvada
           export UT_PIPER_DIR="$PWD/models/piper"
+          export UT_PYTHON="$(which python)"
           export UT_FFMPEG="ffmpeg"
           export UT_FFPROBE="ffprobe"
           which ffmpeg || sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
@@ -88,7 +89,8 @@ jobs:
           ffmpeg -version | head -1; ffprobe -version | head -1
           export UT_END_PACK="$PWD/_long/gha_ends/pack"
           export UT_END_FIRST="$PWD/_long/gha_ends/000000.mp4"
-          export UT_END_USED="$PWD/_long/gha_ends/ends.json"
+          printf '{"Part 01":"%s"}\n' "$(ls _long/gha_ends/pack/*.mp4 | head -1 | xargs basename)" > _long/gha_ends/ends_test.json
+          export UT_END_USED="$PWD/_long/gha_ends/ends_test.json"
           export UT_END_OLD_USED="$PWD/_long/gha_ends/ends_old.json"
           export UT_WM1="$PWD/_long/gha_ends/wm1.jpeg"
           export UT_WM2="$PWD/_long/gha_ends/wm2.png"
