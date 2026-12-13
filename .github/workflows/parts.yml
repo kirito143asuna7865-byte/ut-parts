@@ -52,6 +52,8 @@ jobs:
           echo "parts: $LIST"
       - name: Make the release if it is not there
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "Inputs and finished parts" \
