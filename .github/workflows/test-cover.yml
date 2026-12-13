@@ -81,6 +81,11 @@ jobs:
           export UT_WHISPER=small
           export UT_PIPER_VOICE=priyamvada
           export UT_PIPER_DIR="$PWD/models/piper"
+          export UT_FFMPEG="ffmpeg"
+          export UT_FFPROBE="ffprobe"
+          which ffmpeg || sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          which ffprobe || sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -1; ffprobe -version | head -1
           export UT_END_PACK="$PWD/_long/gha_ends/pack"
           export UT_END_FIRST="$PWD/_long/gha_ends/000000.mp4"
           export UT_END_USED="$PWD/_long/gha_ends/ends.json"
@@ -101,7 +106,7 @@ jobs:
           ls -l "out/Part 01.mp4" "out/Part 01.srt"
           ffprobe -v error -show_entries format=duration \
             -show_entries stream=codec_type,codec_name,width,height:stream_tags=language \
-            -of default=nw=1 "out/Part 01.mp4"
+            -of default=nw=1 "out/Part 01.mp4" || ffmpeg -hide_banner -i "out/Part 01.mp4" 2>&1 | grep -E "Duration|Stream|Metadata|name|title" || true
           SIZE=$(stat -c %s "out/Part 01.mp4")
           test "$SIZE" -gt 5000000
           TRACKS=$(ffprobe -v error -select_streams a -show_entries stream=index \
