@@ -428,7 +428,7 @@ def mux(i: int, cut_path: str, audios, srts=None) -> str:
                  "BorderStyle=1,OutlineColour=&H00000000,Outline=2,Shadow=0,"
                  "MarginV=34,WrapStyle=0" % font)
         # A solid bar hides the old words in the source picture.
-        burn = (",drawbox=x=0:y=ih-168:w=iw:h=168:color=black@0.9:t=fill"
+        burn = (",drawbox=x=0:y=ih-170:w=iw:h=170:color=black:t=fill"
                 + ",subtitles=filename='%s':force_style='%s'"
                 % (_esc(burn_path), style))
         log("%s: subtitles burned in: %s (font %s)"
