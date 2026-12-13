@@ -378,6 +378,8 @@ def mux(i: int, cut_path: str, audios) -> str:
     # Watermark size and place, as set in the app preview on a 1280-wide video.
     # The output frame is 1920 wide, so scale every value by the same factor.
     # Then the watermarks look the same as in the app preview.
+    # UT_WM1_BOX / UT_WM2_BOX ("w,h,x,y" at 1920) override one watermark,
+    # for a test that must cover a mark already in the picture.
     if isinstance(audios, str):
         audios = [(LANGS[-1][0], audios)]
     tracks = list(audios) or [("hi", "")]
@@ -389,8 +391,15 @@ def mux(i: int, cut_path: str, audios) -> str:
     def _s(v):
         return int(round(v * f))
 
-    wm1_w, wm1_h, wm1_x, wm1_y = _s(120), _s(150), _s(0), _s(0)
-    wm2_w, wm2_h, wm2_x, wm2_y = _s(251), _s(65), _s(892), _s(11)
+    def _box(env_name, a, b, c, d):
+        raw = os.environ.get(env_name) or ""
+        vals = [v.strip() for v in raw.split(",")]
+        if len(vals) == 4 and all(v.lstrip("-").isdigit() for v in vals):
+            return tuple(int(v) for v in vals)
+        return (_s(a), _s(b), _s(c), _s(d))
+
+    wm1_w, wm1_h, wm1_x, wm1_y = _box("UT_WM1_BOX", 120, 150, 0, 0)
+    wm2_w, wm2_h, wm2_x, wm2_y = _box("UT_WM2_BOX", 251, 65, 892, 11)
     log("%s: watermark 1 %dx%d at %d,%d ; watermark 2 %dx%d at %d,%d"
         % (part_name(i), wm1_w, wm1_h, wm1_x, wm1_y,
            wm2_w, wm2_h, wm2_x, wm2_y))
