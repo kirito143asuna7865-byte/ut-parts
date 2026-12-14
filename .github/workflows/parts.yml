@@ -2,6 +2,11 @@ name: Make Hindi parts on GitHub
 
 # Free: public repositories get free and unlimited runner time on the
 # standard 4-core, 16 GB runners. One part = one job, at most 6 hours.
+#
+# Source modes:
+#   release - download this part's clip (ceo-clip-NN.mp4) from ut-assets-ceo11.
+#   youtube - GitHub downloads only this part's time range from the YouTube
+#             link input (stream copy, no big upload from the user's PC).
 
 on:
   workflow_dispatch:
@@ -14,6 +19,14 @@ on:
         description: "Voice tracks, in this order"
         required: false
         default: "en,te,hi"
+      source:
+        description: "release or youtube"
+        required: false
+        default: "youtube"
+      yt_url:
+        description: "YouTube link (only for source=youtube)"
+        required: false
+        default: "" 
 
 permissions:
   contents: write
@@ -106,6 +119,38 @@ jobs:
           printf -v NN "%02d" "$N"
           mkdir -p assets _long/gha_cut _long/gha_ends models/piper out
           TAG2=ut-assets-ceo11
+          SOURCE="${{ inputs.source }}"
+          if [ "$SOURCE" = "youtube" ]; then
+            echo "=== YouTube source test (part $N) ==="
+            python3 -m pip install -q --upgrade "yt-dlp>=2024.11" || python3 -m pip install -q --upgrade yt-dlp
+            YT_URL="${{ inputs.yt_url }}"
+            test -n "$YT_URL"
+            python3 -m yt_dlp --version
+            python3 -m yt_dlp --no-playlist --no-warnings -J "$YT_URL" > yt_info.json || true
+            python3 - <<'PY'
+            import json
+            try:
+                d = json.load(open("yt_info.json"))
+            except Exception as e:
+                print("INFO_JSON_ERROR", e)
+                raise SystemExit(0)
+            print("TITLE:", d.get("title"))
+            print("DURATION:", d.get("duration"))
+            print("IS_LIVE:", d.get("is_live"))            print("UPLOADER:", d.get("uploader"))
+            # aoa0n
+            fs = d.get("formats") or []
+            cands = [f for f in fs if f.get("vcodec") not in (None, "none")]
+            print("VIDEO_FORMATS:", len(cands))
+            for f in cands[:8]:
+                print(" FMT", f.get("format_id"), f.get("ext"), f.get("height"), f.get("vcodec"), f.get("acodec"))
+            PY
+            grep -q '"duration"' yt_info.json || { echo "YT_INFO_FAILED - check log above"; cat yt_info.json | head -c 2000; exit 1; }
+            START=$(python3 -c "import os; n=int(os.environ['N']); print(f'{(n-1)*3915.3915:.3f}')")
+            DUR=$(python3 -c "print(f'{3915.3915:.3f}')")
+            echo "download section start=$START dur=$DUR"
+            python3 -m yt_dlp --no-playlist --no-warnings -f "bv*+ba/best" --merge-output-format mp4 --download-sections "*$START-$DUR" -o "assets/ceo-clip-$NN.mp4" "$YT_URL"
+            ls -lh assets/ ; ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "assets/ceo-clip-$NN.mp4"
+          else
           # The clips are still being sent up. Wait up to 70 minutes for ours.
           for TRY in $(seq 1 70); do
             if gh release download "$TAG2" --pattern "ceo-clip-$NN.mp4" --dir assets; then
@@ -115,6 +160,7 @@ jobs:
             sleep 60
           done
           test -f "assets/ceo-clip-$NN.mp4"
+          fi
           gh release download "$TAG2" --pattern "ends.zip" --dir assets
           unzip -q assets/ends.zip -d _long/gha_ends
           mv "assets/ceo-clip-$NN.mp4" "_long/gha_cut/part$NN.mp4"
