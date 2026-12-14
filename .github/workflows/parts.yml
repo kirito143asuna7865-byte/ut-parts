@@ -127,23 +127,7 @@ jobs:
             test -n "$YT_URL"
             python3 -m yt_dlp --version
             python3 -m yt_dlp --no-playlist --no-warnings -J "$YT_URL" > yt_info.json || true
-            python3 - <<'PY'
-            import json
-            try:
-                d = json.load(open("yt_info.json"))
-            except Exception as e:
-                print("INFO_JSON_ERROR", e)
-                raise SystemExit(0)
-            print("TITLE:", d.get("title"))
-            print("DURATION:", d.get("duration"))
-            print("IS_LIVE:", d.get("is_live"))            print("UPLOADER:", d.get("uploader"))
-            # aoa0n
-            fs = d.get("formats") or []
-            cands = [f for f in fs if f.get("vcodec") not in (None, "none")]
-            print("VIDEO_FORMATS:", len(cands))
-            for f in cands[:8]:
-                print(" FMT", f.get("format_id"), f.get("ext"), f.get("height"), f.get("vcodec"), f.get("acodec"))
-            PY
+            python3 -c "import json; d=json.load(open('yt_info.json')); print('TITLE:', d.get('title')); print('DURATION:', d.get('duration')); fs=[f for f in (d.get('formats') or []) if f.get('vcodec') not in (None,'none')]; print('VIDEO_FORMATS:', len(fs)); [print(' FMT', f.get('format_id'), f.get('ext'), f.get('height'), f.get('vcodec'), f.get('acodec')) for f in fs[:8]]"
             grep -q '"duration"' yt_info.json || { echo "YT_INFO_FAILED - check log above"; cat yt_info.json | head -c 2000; exit 1; }
             START=$(python3 -c "import os; n=int(os.environ['N']); print(f'{(n-1)*3915.3915:.3f}')")
             DUR=$(python3 -c "print(f'{3915.3915:.3f}')")
