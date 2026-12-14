@@ -9,7 +9,7 @@ on:
       parts:
         description: "Parts to make. Examples: 3-15 or 3,5,7"
         required: true
-        default: "3-15"
+        default: "1-11"
       langs:
         description: "Voice tracks, in this order"
         required: false
@@ -58,6 +58,9 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "Inputs and finished parts" \
               --notes "The cut clips, the end clips and the finished parts."
+          gh release view "ut-assets-ceo11" >/dev/null 2>&1 || \
+            gh release create "ut-assets-ceo11" --title "CEO 11 parts" \
+              --notes "CEO video clips and finished parts."
 
   part:
     needs: prepare
@@ -102,18 +105,19 @@ jobs:
           set -euo pipefail
           printf -v NN "%02d" "$N"
           mkdir -p assets _long/gha_cut _long/gha_ends models/piper out
+          TAG2=ut-assets-ceo11
           # The clips are still being sent up. Wait up to 70 minutes for ours.
           for TRY in $(seq 1 70); do
-            if gh release download "$TAG" --pattern "clip-$NN.mp4" --dir assets; then
+            if gh release download "$TAG2" --pattern "ceo-clip-$NN.mp4" --dir assets; then
               break
             fi
-            echo "clip-$NN.mp4 is not there yet, try $TRY"
+            echo "ceo-clip-$NN.mp4 is not there yet, try $TRY"
             sleep 60
           done
-          test -f "assets/clip-$NN.mp4"
-          gh release download "$TAG" --pattern "ends.zip" --dir assets
+          test -f "assets/ceo-clip-$NN.mp4"
+          gh release download "$TAG2" --pattern "ends.zip" --dir assets
           unzip -q assets/ends.zip -d _long/gha_ends
-          mv "assets/clip-$NN.mp4" "_long/gha_cut/part$NN.mp4"
+          mv "assets/ceo-clip-$NN.mp4" "_long/gha_cut/part$NN.mp4"
           HF=https://huggingface.co/rhasspy/piper-voices/resolve/main
           for V in en/en_US/lessac/medium/en_US-lessac-medium \
                    te/te_IN/venkatesh/medium/te_IN-venkatesh-medium \
@@ -131,7 +135,7 @@ jobs:
           set -euo pipefail
           printf -v NN "%02d" "$N"
           export UT_ONLY_PARTS="$N"
-          export UT_PARTS=15
+          export UT_PARTS=11
           export UT_SRC="$PWD/_long/gha_cut/part$NN.mp4"
           export UT_CUT="gha_cut"
           export UT_WORK="gha_work"
@@ -187,5 +191,6 @@ jobs:
         run: |
           set -euo pipefail
           printf -v NN "%02d" "$N"
-          gh release upload "$TAG" "out/Part $NN.mp4" "out/Part $NN.srt" --clobber
-          gh release view "$TAG" --json assets --jq '.assets[].name'
+          TAG2=ut-assets-ceo11
+          gh release upload "$TAG2" "out/Part $NN.mp4" "out/Part $NN.srt" --clobber
+          gh release view "$TAG2" --json assets --jq '.assets[].name'
